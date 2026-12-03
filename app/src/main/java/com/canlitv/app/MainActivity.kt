@@ -52,9 +52,12 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
@@ -95,6 +98,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBannerName: TextView
     private lateinit var tvBannerCategory: TextView
 
+    private lateinit var clockStatusCard: LinearLayout
+    private lateinit var tvIpDate: TextView
+    private lateinit var tvIpClock: TextView
+
     private lateinit var syncStatusCard: LinearLayout
     private lateinit var tvSyncChannels: TextView
     private lateinit var tvSyncLogos: TextView
@@ -125,6 +132,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var focusedBtnBg: GradientDrawable
 
     private val handler = Handler(Looper.getMainLooper())
+    private val bgExecutor = Executors.newFixedThreadPool(2)
     private val digitInputBuffer = StringBuilder()
     private var bannerRunnable: Runnable? = null
     private var digitAutoExecuteRunnable: Runnable? = null
@@ -139,7 +147,7 @@ class MainActivity : AppCompatActivity() {
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .hostnameVerifier { _, _ -> true }
         .sslSocketFactory(
@@ -154,6 +162,15 @@ class MainActivity : AppCompatActivity() {
 
     private var detectedTimeZone: TimeZone = TimeZone.getDefault()
     private lateinit var bandwidthMeter: DefaultBandwidthMeter
+
+    private val clockTickerRunnable = object : Runnable {
+        override fun run() {
+            if (clockStatusCard.visibility == View.VISIBLE && !isFinishing && !isDestroyed) {
+                updateClockDisplay()
+                handler.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     private val bufferingWatchdog = Runnable {
         if (player?.playbackState == Player.STATE_BUFFERING && !isFinishing) {
@@ -216,6 +233,10 @@ class MainActivity : AppCompatActivity() {
         tvBannerName = findViewById(R.id.tvBannerName)
         tvBannerCategory = findViewById(R.id.tvBannerCategory)
 
+        clockStatusCard = findViewById(R.id.clockStatusCard)
+        tvIpDate = findViewById(R.id.tvIpDate)
+        tvIpClock = findViewById(R.id.tvIpClock)
+
         syncStatusCard = findViewById(R.id.syncStatusCard)
         tvSyncChannels = findViewById(R.id.tvSyncChannels)
         tvSyncLogos = findViewById(R.id.tvSyncLogos)
@@ -234,10 +255,18 @@ class MainActivity : AppCompatActivity() {
             syncStatusCard.addView(tvSyncSpeed)
         }
 
-        syncStatusCard.background = GradientDrawable().apply {
-            setColor(Color.parseColor("#880A0E17"))
+        // Şəffaf / yarı-şəffaf dizayn (sağ aşağı hissədə kanal loqolarına mane olmur)
+        clockStatusCard.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#4D0A0E17"))
             cornerRadius = 14f
-            setStroke(1, Color.parseColor("#40FFFFFF"))
+            setStroke(1, Color.parseColor("#33FFFFFF"))
+        }
+        clockStatusCard.visibility = View.GONE
+
+        syncStatusCard.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#4D0A0E17"))
+            cornerRadius = 14f
+            setStroke(1, Color.parseColor("#33FFFFFF"))
         }
         syncStatusCard.visibility = View.GONE
 
@@ -285,7 +314,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // DÜZƏLİŞ: Настройки düyməsindən yuxarı (DPAD_UP) basanda siyahının başına deyil, sonuncu elementinə keçir (tək-tək yuxarı qalxmaq üçün)
         btnOpenSettings.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
@@ -316,7 +344,7 @@ class MainActivity : AppCompatActivity() {
 
         recyclerViewChannels.layoutManager = LinearLayoutManager(this)
         recyclerViewChannels.setHasFixedSize(true)
-        recyclerViewChannels.setItemViewCacheSize(30)
+        recyclerViewChannels.setItemViewCacheSize(32)
         recyclerViewChannels.itemAnimator = null
 
         recyclerViewChannels.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -395,6 +423,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateClockDisplay() {
+        val nowDate = Date()
+        val dateFmt = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+            timeZone = detectedTimeZone
+        }
+        val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US).apply {
+            timeZone = detectedTimeZone
+        }
+        tvIpDate.text = dateFmt.format(nowDate)
+        tvIpClock.text = timeFmt.format(nowDate)
+    }
+
+    private fun toggleClockPanel() {
+        val willShow = clockStatusCard.visibility != View.VISIBLE
+        clockStatusCard.visibility = if (willShow) View.VISIBLE else View.GONE
+        handler.removeCallbacks(clockTickerRunnable)
+        if (willShow) {
+            updateClockDisplay()
+            handler.postDelayed(clockTickerRunnable, 1000L)
+        }
+    }
+
     private fun closeAllPanels() {
         categoryPanel.visibility = View.GONE
         channelPanel.visibility = View.GONE
@@ -410,7 +460,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun detectTimezoneByIp() {
-        Thread {
+        bgExecutor.execute {
             try {
                 val req = Request.Builder().url("http://ip-api.com/json/").build()
                 val resp = httpClient.newCall(req).execute()
@@ -420,10 +470,15 @@ class MainActivity : AppCompatActivity() {
                     val tzStr = json.optString("timezone")
                     if (tzStr.isNotEmpty()) {
                         detectedTimeZone = TimeZone.getTimeZone(tzStr)
+                        runOnUiThread {
+                            if (clockStatusCard.visibility == View.VISIBLE) {
+                                updateClockDisplay()
+                            }
+                        }
                     }
                 }
             } catch (_: Exception) {}
-        }.start()
+        }
     }
 
     private fun initPlayer() {
@@ -433,10 +488,10 @@ class MainActivity : AppCompatActivity() {
                 .setTransferListener(bandwidthMeter)
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
-                .setReadTimeoutMs(15000)
+                .setReadTimeoutMs(20000)
 
             val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15000, 50000, 2500, 5000)
+                .setBufferDurationsMs(12000, 45000, 2000, 4000)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
 
@@ -483,14 +538,14 @@ class MainActivity : AppCompatActivity() {
                                 player?.prepare()
                                 player?.playWhenReady = true
                             }
-                        }, 2000)
+                        }, 1500)
                     }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_BUFFERING) {
                         handler.removeCallbacks(bufferingWatchdog)
-                        handler.postDelayed(bufferingWatchdog, 10000)
+                        handler.postDelayed(bufferingWatchdog, 9000)
                     } else {
                         handler.removeCallbacks(bufferingWatchdog)
                     }
@@ -571,12 +626,16 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("TV_SETTINGS", Context.MODE_PRIVATE)
         val savedM3u = prefs.getString("M3U_URL", "") ?: ""
+        val savedEpg = prefs.getString("EPG_URL", "") ?: ""
 
         if (savedM3u.isNotEmpty()) {
             if (allChannels.isEmpty()) {
                 fetchM3U(savedM3u, autoPlay = true)
             } else {
                 player?.playWhenReady = true
+                if (savedEpg.startsWith("http") && currentProgramsMap.isEmpty() && !isEpgLoading) {
+                    downloadAndParseEpg(savedEpg)
+                }
             }
         } else {
             showSettingsDialog()
@@ -586,18 +645,22 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(bufferingWatchdog)
+        handler.removeCallbacks(clockTickerRunnable)
         player?.playWhenReady = false
     }
 
     override fun onStop() {
         super.onStop()
         handler.removeCallbacks(bufferingWatchdog)
+        handler.removeCallbacks(clockTickerRunnable)
         player?.pause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(bufferingWatchdog)
+        handler.removeCallbacks(clockTickerRunnable)
+        bgExecutor.shutdownNow()
         player?.release()
         player = null
         handler.removeCallbacksAndMessages(null)
@@ -678,7 +741,7 @@ class MainActivity : AppCompatActivity() {
             isM3uLoading = true
         }
 
-        runOnUiThread { 
+        runOnUiThread {
             tvSyncChannels.text = "Каналы: Загрузка..."
             tvSyncLogos.text = "Логотипы: 0"
         }
@@ -718,7 +781,7 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
 
-                Thread {
+                bgExecutor.execute {
                     try {
                         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                         val prefs = getSharedPreferences("TV_SETTINGS", Context.MODE_PRIVATE)
@@ -728,8 +791,8 @@ class MainActivity : AppCompatActivity() {
                             prefs.getString("LAST_CHANNEL_URL", "") ?: ""
                         }
 
-                        response.body!!.byteStream().use { stream ->
-                            parseM3UStream(stream)
+                        response.body.use { body ->
+                            parseM3UStream(body.byteStream())
                         }
                         applyEpgLogosToChannels()
 
@@ -760,7 +823,7 @@ class MainActivity : AppCompatActivity() {
 
                                 val savedEpg = prefs.getString("EPG_URL", "") ?: ""
                                 if (savedEpg.startsWith("http")) {
-                                    handler.postDelayed({ downloadAndParseEpg(savedEpg) }, 12000)
+                                    handler.postDelayed({ downloadAndParseEpg(savedEpg) }, 2500)
                                 }
                             } else {
                                 showSettingsDialog()
@@ -773,13 +836,13 @@ class MainActivity : AppCompatActivity() {
                             if (allChannels.isEmpty() && !isFinishing) showSettingsDialog()
                         }
                     }
-                }.start()
+                }
             }
         })
     }
 
     private fun parseM3UStream(inputStream: InputStream) {
-        val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8), 32768)
+        val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8), 65536)
         var currentName = ""
         var currentLogo = ""
         var currentGroup = ""
@@ -905,13 +968,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         val cacheFile = File(cacheDir, "epg_cache.gz")
-        if (cacheFile.exists() && cacheFile.length() > 0 &&
-            System.currentTimeMillis() - cacheFile.lastModified() < 8 * 3600 * 1000L
+        if (cacheFile.exists() && cacheFile.length() > 100 &&
+            System.currentTimeMillis() - cacheFile.lastModified() < 6 * 3600 * 1000L
         ) {
-            Thread {
-                Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+            bgExecutor.execute {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 parseEpgLiveStream(cacheFile)
-            }.start()
+            }
             return
         }
 
@@ -944,180 +1007,198 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
 
-                Thread {
-                    Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+                bgExecutor.execute {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                     try {
                         val tempFile = File(cacheDir, "epg_cache.tmp")
-                        body.byteStream().use { input ->
-                            FileOutputStream(tempFile).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var readBytes: Int
-                                while (input.read(buffer).also { readBytes = it } != -1) {
-                                    output.write(buffer, 0, readBytes)
+                        body.use { respBody ->
+                            respBody.byteStream().use { input ->
+                                FileOutputStream(tempFile).use { output ->
+                                    val buffer = ByteArray(65536)
+                                    var readBytes: Int
+                                    while (input.read(buffer).also { readBytes = it } != -1) {
+                                        output.write(buffer, 0, readBytes)
+                                    }
+                                    output.flush()
                                 }
                             }
                         }
-                        if (tempFile.length() > 0) {
+                        if (tempFile.length() > 100) {
                             if (cacheFile.exists()) cacheFile.delete()
                             tempFile.renameTo(cacheFile)
                             parseEpgLiveStream(cacheFile)
                         } else {
+                            tempFile.delete()
                             throw IOException("Пустой EPG")
                         }
                     } catch (_: Exception) {
                         synchronized(loadingLock) { isEpgLoading = false }
-                        runOnUiThread { tvSyncPrograms.text = "Программы: Ошибка файла" }
+                        runOnUiThread { tvSyncPrograms.text = "Программы: Ошибка загрузки" }
                     }
-                }.start()
+                }
             }
         })
     }
 
     private fun parseEpgLiveStream(file: File) {
         try {
-            runOnUiThread { tvSyncPrograms.text = "Программы: 0" }
+            runOnUiThread { tvSyncPrograms.text = "Программы: Обработка..." }
 
             val matchedChannelMap = HashMap<String, String>(allChannels.size * 3)
             for (ch in allChannels) {
                 val norm = normalizeName(ch.name)
                 if (norm.isNotEmpty()) matchedChannelMap[norm] = norm
                 if (ch.tvgId.isNotEmpty()) {
-                    matchedChannelMap[ch.tvgId.lowercase(Locale.ROOT)] = norm
+                    matchedChannelMap[ch.tvgId.lowercase(Locale.ROOT)] = norm.ifEmpty { ch.tvgId.lowercase(Locale.ROOT) }
                 }
-                matchedChannelMap[ch.name.lowercase(Locale.ROOT)] = norm
+                val lowerName = ch.name.lowercase(Locale.ROOT).trim()
+                if (lowerName.isNotEmpty()) matchedChannelMap[lowerName] = norm.ifEmpty { lowerName }
             }
 
-            val fis = FileInputStream(file)
-            val bis = BufferedInputStream(fis, 64 * 1024)
-            bis.mark(4)
-            val b1 = bis.read()
-            val b2 = bis.read()
-            bis.reset()
+            FileInputStream(file).use { fis ->
+                val bis = BufferedInputStream(fis, 65536)
+                bis.mark(4)
+                val b1 = bis.read()
+                val b2 = bis.read()
+                bis.reset()
 
-            val inStream: InputStream = if (b1 == 0x1f && b2 == 0x8b) {
-                GZIPInputStream(bis, 64 * 1024)
-            } else {
-                bis
-            }
+                val inStream: InputStream = if (b1 == 0x1f && b2 == 0x8b) {
+                    GZIPInputStream(bis, 65536)
+                } else {
+                    bis
+                }
 
-            val parser = Xml.newPullParser()
-            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            parser.setInput(inStream, "UTF-8")
+                inStream.use { stream ->
+                    val parser = Xml.newPullParser()
+                    parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                    parser.setInput(stream, "UTF-8")
 
-            val now = System.currentTimeMillis()
-            val xmlIdToOurKey = HashMap<String, String>(3000)
-            val livePrograms = HashMap<String, String>(allChannels.size)
-            val tempEpgLogos = HashMap<String, String>(allChannels.size)
+                    val now = System.currentTimeMillis()
+                    val xmlIdToOurKey = HashMap<String, String>(4000)
+                    val livePrograms = HashMap<String, String>(allChannels.size)
+                    val tempEpgLogos = HashMap<String, String>(allChannels.size)
 
-            var currentChannelId = ""
-            var inChannel = false
-            var inDisplayName = false
-            var inTitle = false
-            var currentTargetKey: String? = null
-            var lastReportedCount = 0
+                    var currentChannelId = ""
+                    var inChannel = false
+                    var inDisplayName = false
+                    var inTitle = false
+                    var currentTargetKey: String? = null
+                    val titleBuilder = StringBuilder()
+                    var lastReportedCount = 0
 
-            var eventType = parser.eventType
-            while (eventType != XmlPullParser.END_DOCUMENT) {
-                when (eventType) {
-                    XmlPullParser.START_TAG -> {
-                        val tag = parser.name
-                        if (tag.equals("channel", ignoreCase = true)) {
-                            inChannel = true
-                            currentChannelId = parser.getAttributeValue(null, "id")?.trim()?.lowercase(Locale.ROOT) ?: ""
-                            val key = matchedChannelMap[currentChannelId]
-                            if (key != null) {
-                                xmlIdToOurKey[currentChannelId] = key
-                            }
-                        } else if (inChannel && tag.equals("display-name", ignoreCase = true)) {
-                            inDisplayName = true
-                        } else if (inChannel && tag.equals("icon", ignoreCase = true)) {
-                            val iconSrc = parser.getAttributeValue(null, "src")?.trim() ?: ""
-                            if (iconSrc.isNotEmpty() && currentChannelId.isNotEmpty()) {
-                                tempEpgLogos[currentChannelId] = iconSrc
-                                xmlIdToOurKey[currentChannelId]?.let { ourKey ->
-                                    tempEpgLogos[ourKey] = iconSrc
-                                }
-                            }
-                        } else if (tag.equals("programme", ignoreCase = true)) {
-                            val progChannel = parser.getAttributeValue(null, "channel")?.trim()?.lowercase(Locale.ROOT) ?: ""
-                            val ourKey = xmlIdToOurKey[progChannel] ?: matchedChannelMap[progChannel]
-
-                            if (ourKey != null && !livePrograms.containsKey(ourKey)) {
-                                val startStr = parser.getAttributeValue(null, "start")
-                                val stopStr = parser.getAttributeValue(null, "stop")
-                                val startMs = parseXmlTvTimeFast(startStr)
-                                val stopMs = parseXmlTvTimeFast(stopStr)
-
-                                if (startMs > 0 && stopMs > 0 && now in (startMs - 15 * 60 * 1000L)..(stopMs + 15 * 60 * 1000L)) {
-                                    currentTargetKey = ourKey
-                                } else {
-                                    currentTargetKey = null
-                                }
-                            } else {
-                                currentTargetKey = null
-                            }
-                        } else if (currentTargetKey != null && tag.equals("title", ignoreCase = true)) {
-                            inTitle = true
-                        }
-                    }
-
-                    XmlPullParser.TEXT -> {
-                        if (inDisplayName || inTitle) {
-                            val text = parser.text?.trim() ?: ""
-                            if (text.isNotEmpty()) {
-                                if (inDisplayName && currentChannelId.isNotEmpty()) {
-                                    val norm = normalizeName(text)
-                                    val matched = matchedChannelMap[norm]
-                                    if (matched != null) {
-                                        xmlIdToOurKey[currentChannelId] = matched
-                                        tempEpgLogos[currentChannelId]?.let { logo ->
-                                            tempEpgLogos[matched] = logo
+                    var eventType = parser.eventType
+                    while (eventType != XmlPullParser.END_DOCUMENT) {
+                        when (eventType) {
+                            XmlPullParser.START_TAG -> {
+                                val tag = parser.name
+                                if (tag.equals("channel", ignoreCase = true)) {
+                                    inChannel = true
+                                    currentChannelId = parser.getAttributeValue(null, "id")?.trim()?.lowercase(Locale.ROOT) ?: ""
+                                    val key = matchedChannelMap[currentChannelId]
+                                    if (key != null && currentChannelId.isNotEmpty()) {
+                                        xmlIdToOurKey[currentChannelId] = key
+                                    }
+                                } else if (inChannel && tag.equals("display-name", ignoreCase = true)) {
+                                    inDisplayName = true
+                                } else if (inChannel && tag.equals("icon", ignoreCase = true)) {
+                                    val iconSrc = parser.getAttributeValue(null, "src")?.trim() ?: ""
+                                    if (iconSrc.isNotEmpty() && currentChannelId.isNotEmpty()) {
+                                        tempEpgLogos[currentChannelId] = iconSrc
+                                        xmlIdToOurKey[currentChannelId]?.let { ourKey ->
+                                            tempEpgLogos[ourKey] = iconSrc
                                         }
                                     }
-                                } else if (inTitle && currentTargetKey != null) {
-                                    livePrograms[currentTargetKey!!] = text
+                                } else if (tag.equals("programme", ignoreCase = true)) {
+                                    val progChannel = parser.getAttributeValue(null, "channel")?.trim()?.lowercase(Locale.ROOT) ?: ""
+                                    val ourKey = xmlIdToOurKey[progChannel] ?: matchedChannelMap[progChannel]
+
+                                    if (ourKey != null && !livePrograms.containsKey(ourKey)) {
+                                        val startStr = parser.getAttributeValue(null, "start")
+                                        val stopStr = parser.getAttributeValue(null, "stop")
+                                        val startMs = parseXmlTvTimeFast(startStr)
+                                        val stopMs = parseXmlTvTimeFast(stopStr)
+
+                                        val isCurrent = when {
+                                            startMs > 0 && stopMs > 0 -> now in (startMs - 30 * 60 * 1000L)..(stopMs + 60 * 60 * 1000L)
+                                            startMs > 0 -> now >= (startMs - 30 * 60 * 1000L) && (now - startMs) < 4 * 3600 * 1000L
+                                            else -> true
+                                        }
+
+                                        if (isCurrent) {
+                                            currentTargetKey = ourKey
+                                            titleBuilder.clear()
+                                        } else {
+                                            currentTargetKey = null
+                                        }
+                                    } else {
+                                        currentTargetKey = null
+                                    }
+                                } else if (currentTargetKey != null && tag.equals("title", ignoreCase = true)) {
+                                    inTitle = true
+                                    titleBuilder.clear()
+                                }
+                            }
+
+                            XmlPullParser.TEXT -> {
+                                val rawText = parser.text
+                                if (rawText != null && rawText.isNotEmpty()) {
+                                    if (inDisplayName && currentChannelId.isNotEmpty()) {
+                                        val norm = normalizeName(rawText)
+                                        val matched = matchedChannelMap[norm] ?: matchedChannelMap[rawText.lowercase(Locale.ROOT).trim()]
+                                        if (matched != null) {
+                                            xmlIdToOurKey[currentChannelId] = matched
+                                            tempEpgLogos[currentChannelId]?.let { logo ->
+                                                tempEpgLogos[matched] = logo
+                                            }
+                                        }
+                                    } else if (inTitle && currentTargetKey != null) {
+                                        titleBuilder.append(rawText)
+                                    }
+                                }
+                            }
+
+                            XmlPullParser.END_TAG -> {
+                                val endTag = parser.name
+                                if (endTag.equals("display-name", ignoreCase = true)) {
+                                    inDisplayName = false
+                                } else if (endTag.equals("title", ignoreCase = true)) {
+                                    if (inTitle && currentTargetKey != null) {
+                                        val finalTitle = titleBuilder.toString().trim()
+                                        if (finalTitle.isNotEmpty() && !livePrograms.containsKey(currentTargetKey!!)) {
+                                            livePrograms[currentTargetKey!!] = finalTitle
+                                            val currentCount = livePrograms.size
+                                            if (currentCount == 1 || currentCount - lastReportedCount >= 30) {
+                                                lastReportedCount = currentCount
+                                                runOnUiThread {
+                                                    tvSyncPrograms.text = "Программы: $currentCount"
+                                                }
+                                            }
+                                        }
+                                    }
+                                    inTitle = false
+                                    titleBuilder.clear()
+                                } else if (endTag.equals("channel", ignoreCase = true)) {
+                                    inChannel = false
+                                    currentChannelId = ""
+                                } else if (endTag.equals("programme", ignoreCase = true)) {
                                     currentTargetKey = null
                                     inTitle = false
-
-                                    val currentCount = livePrograms.size
-                                    if (currentCount == 1 || currentCount - lastReportedCount >= 25) {
-                                        lastReportedCount = currentCount
-                                        runOnUiThread {
-                                            tvSyncPrograms.text = "Программы: $currentCount"
-                                        }
-                                    }
+                                    titleBuilder.clear()
                                 }
                             }
                         }
+                        eventType = parser.next()
                     }
 
-                    XmlPullParser.END_TAG -> {
-                        val endTag = parser.name
-                        if (endTag.equals("display-name", ignoreCase = true)) {
-                            inDisplayName = false
-                        } else if (endTag.equals("title", ignoreCase = true)) {
-                            inTitle = false
-                        } else if (endTag.equals("channel", ignoreCase = true)) {
-                            inChannel = false
-                            currentChannelId = ""
-                        } else if (endTag.equals("programme", ignoreCase = true)) {
-                            currentTargetKey = null
-                            inTitle = false
-                        }
+                    if (tempEpgLogos.isNotEmpty()) {
+                        epgLogosMap.putAll(tempEpgLogos)
+                        applyEpgLogosToChannels()
                     }
+
+                    currentProgramsMap.clear()
+                    currentProgramsMap.putAll(livePrograms)
                 }
-                eventType = parser.next()
             }
-
-            inStream.close()
-
-            if (tempEpgLogos.isNotEmpty()) {
-                epgLogosMap.putAll(tempEpgLogos)
-                applyEpgLogosToChannels()
-            }
-
-            currentProgramsMap.clear()
-            currentProgramsMap.putAll(livePrograms)
 
             runOnUiThread {
                 tvSyncPrograms.text = "Программы: ${currentProgramsMap.size}"
@@ -1130,21 +1211,26 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch (_: Exception) {
-            runOnUiThread { tvSyncPrograms.text = "Программы: Ошибка" }
+            try {
+                if (file.exists()) file.delete()
+            } catch (_: Exception) {}
+            runOnUiThread { tvSyncPrograms.text = "Программы: Ошибка EPG" }
         } finally {
             synchronized(loadingLock) { isEpgLoading = false }
         }
     }
 
     private fun parseXmlTvTimeFast(timeStr: String?): Long {
-        if (timeStr == null || timeStr.length < 14) return 0L
+        if (timeStr == null) return 0L
+        val digitsOnly = timeStr.filter { it.isDigit() }
+        if (digitsOnly.length < 14) return 0L
         try {
-            val year = timeStr.substring(0, 4).toInt()
-            val month = timeStr.substring(4, 6).toInt() - 1
-            val day = timeStr.substring(6, 8).toInt()
-            val hour = timeStr.substring(8, 10).toInt()
-            val min = timeStr.substring(10, 12).toInt()
-            val sec = timeStr.substring(12, 14).toInt()
+            val year = digitsOnly.substring(0, 4).toInt()
+            val month = digitsOnly.substring(4, 6).toInt() - 1
+            val day = digitsOnly.substring(6, 8).toInt()
+            val hour = digitsOnly.substring(8, 10).toInt()
+            val min = digitsOnly.substring(10, 12).toInt()
+            val sec = digitsOnly.substring(12, 14).toInt()
 
             val cal = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC"))
             cal.set(year, month, day, hour, min, sec)
@@ -1155,10 +1241,11 @@ class MainActivity : AppCompatActivity() {
             val minusIdx = timeStr.indexOf('-', 14)
             val tzIdx = if (plusIdx != -1) plusIdx else minusIdx
 
-            if (tzIdx != -1 && tzIdx + 5 <= timeStr.length) {
+            if (tzIdx != -1 && tzIdx + 3 <= timeStr.length) {
                 val sign = if (timeStr[tzIdx] == '-') -1 else 1
-                val tzHours = timeStr.substring(tzIdx + 1, tzIdx + 3).toIntOrNull() ?: 0
-                val tzMins = timeStr.substring(tzIdx + 3, tzIdx + 5).toIntOrNull() ?: 0
+                val tzPart = timeStr.substring(tzIdx + 1).filter { it.isDigit() }
+                val tzHours = if (tzPart.length >= 2) tzPart.substring(0, 2).toIntOrNull() ?: 0 else 0
+                val tzMins = if (tzPart.length >= 4) tzPart.substring(2, 4).toIntOrNull() ?: 0 else 0
                 val offsetMs = (tzHours * 3600000L + tzMins * 60000L) * sign
                 timeMs -= offsetMs
             } else {
@@ -1172,7 +1259,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun normalizeName(text: String): String {
         return text.lowercase(Locale.ROOT)
-            .replace(Regex("""\b(hd|sd|fhd|4k|ru|ua|az|tr|hevc|50fps|orig|original|tv|channel)\b"""), "")
+            .replace(Regex("""\b(hd|sd|fhd|uhd|4k|ru|ua|az|tr|hevc|50fps|60fps|orig|original|tv|channel)\b"""), "")
             .replace(Regex("""[^a-z0-9а-яёәғçşöüı]"""), "")
             .trim()
     }
@@ -1186,10 +1273,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (ch.tvgId.isNotEmpty()) {
-            currentProgramsMap[ch.tvgId.lowercase(Locale.ROOT)]?.let { return it }
+            val lowerId = ch.tvgId.lowercase(Locale.ROOT).trim()
+            currentProgramsMap[lowerId]?.let { return it }
+            val normId = normalizeName(lowerId)
+            if (normId.isNotEmpty()) {
+                currentProgramsMap[normId]?.let { return it }
+            }
         }
 
-        currentProgramsMap[ch.name.lowercase(Locale.ROOT)]?.let { return it }
+        currentProgramsMap[ch.name.lowercase(Locale.ROOT).trim()]?.let { return it }
 
         return ""
     }
@@ -1529,6 +1621,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun exitApplicationCompletely() {
         handler.removeCallbacks(bufferingWatchdog)
+        handler.removeCallbacks(clockTickerRunnable)
         player?.stop()
         player?.release()
         player = null
@@ -1637,20 +1730,29 @@ class MainActivity : AppCompatActivity() {
                 okPressCount++
                 resetOkPressRunnable?.let { handler.removeCallbacks(it) }
 
-                if (okPressCount >= 3) {
+                if (okPressCount >= 7) {
                     okPressCount = 0
                     syncStatusCard.visibility = if (syncStatusCard.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                     return true
                 }
 
                 val r = Runnable {
-                    if (okPressCount == 1 && allChannels.isNotEmpty() && currentPlayingIndex in allChannels.indices) {
-                        showInfoBanner(allChannels[currentPlayingIndex])
-                    }
+                    val countAtTrigger = okPressCount
                     okPressCount = 0
+                    when (countAtTrigger) {
+                        1 -> {
+                            if (allChannels.isNotEmpty() && currentPlayingIndex in allChannels.indices) {
+                                showInfoBanner(allChannels[currentPlayingIndex])
+                            }
+                        }
+                        3 -> {
+                            detectTimezoneByIp()
+                            toggleClockPanel()
+                        }
+                    }
                 }
                 resetOkPressRunnable = r
-                handler.postDelayed(r, 500)
+                handler.postDelayed(r, 650)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
