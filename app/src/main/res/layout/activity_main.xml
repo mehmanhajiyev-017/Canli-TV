@@ -14,59 +14,103 @@
         android:clickable="false"
         app:use_controller="false" />
 
-    <!-- Status və Sürət Paneli (3x OK) -->
+    <!-- Sağ aşağı blok: 3x OK Saat/Tarix və altında 7x OK Status/Sürət Paneli -->
     <LinearLayout
-        android:id="@+id/syncStatusCard"
+        android:id="@+id/bottomRightOverlayContainer"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_alignParentTop="true"
+        android:layout_alignParentBottom="true"
         android:layout_alignParentEnd="true"
-        android:layout_marginTop="20dp"
-        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="24dp"
+        android:layout_marginEnd="24dp"
+        android:gravity="end"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="12dp"
-        android:elevation="12dp"
-        android:visibility="gone">
+        android:elevation="12dp">
 
-        <TextView
-            android:id="@+id/tvSyncChannels"
+        <!-- 3x OK: IP lokasiyasına uyğun Tarix və Canlı Saat -->
+        <LinearLayout
+            android:id="@+id/clockStatusCard"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Каналы: 0"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:layout_marginBottom="8dp"
+            android:gravity="end"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tvSyncLogos"
+            <TextView
+                android:id="@+id/tvIpDate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="03/12/2026"
+                android:textColor="#E0E7FF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvIpClock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="08:40:00"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 7x OK: Status və Sürət Paneli -->
+        <LinearLayout
+            android:id="@+id/syncStatusCard"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text="Логотипы: 0"
-            android:textColor="#B0BEC5"
-            android:textSize="12sp" />
+            android:gravity="end"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tvSyncPrograms"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text="Программы: 0"
-            android:textColor="#B0BEC5"
-            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tvSyncChannels"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Каналы: 0"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvSyncSpeed"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="Скорость: 0.00 Мбит/с"
-            android:textColor="#00E676"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvSyncLogos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Логотипы: 0"
+                android:textColor="#CFD8DC"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvSyncPrograms"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Программы: 0"
+                android:textColor="#CFD8DC"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvSyncSpeed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Скорость: 0.00 Мбит/с"
+                android:textColor="#00E676"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Sol panel: Kateqoriyalar -->
@@ -258,7 +302,7 @@
         </GridLayout>
     </LinearLayout>
 
-    <!-- Ayarlar Pəncərəsi (Mərkəzləşdirilmiş və səliqəli) -->
+    <!-- Ayarlar Pəncərəsi -->
     <RelativeLayout
         android:id="@+id/linkDialogPanel"
         android:layout_width="match_parent"
