@@ -255,7 +255,6 @@ class MainActivity : AppCompatActivity() {
             syncStatusCard.addView(tvSyncSpeed)
         }
 
-        // Şəffaf / yarı-şəffaf dizayn (sağ aşağı hissədə kanal loqolarına mane olmur)
         clockStatusCard.background = GradientDrawable().apply {
             setColor(Color.parseColor("#4D0A0E17"))
             cornerRadius = 14f
@@ -771,7 +770,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (!response.isSuccessful || response.body == null) {
+                val respBody = response.body
+                if (!response.isSuccessful || respBody == null) {
                     response.close()
                     synchronized(loadingLock) { isM3uLoading = false }
                     runOnUiThread {
@@ -791,7 +791,7 @@ class MainActivity : AppCompatActivity() {
                             prefs.getString("LAST_CHANNEL_URL", "") ?: ""
                         }
 
-                        response.body.use { body ->
+                        respBody.use { body ->
                             parseM3UStream(body.byteStream())
                         }
                         applyEpgLogosToChannels()
@@ -999,8 +999,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val body = response.body
-                if (!response.isSuccessful || body == null) {
+                val respBody = response.body
+                if (!response.isSuccessful || respBody == null) {
                     response.close()
                     synchronized(loadingLock) { isEpgLoading = false }
                     runOnUiThread { tvSyncPrograms.text = "Программы: Ошибка ответа" }
@@ -1011,8 +1011,8 @@ class MainActivity : AppCompatActivity() {
                     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                     try {
                         val tempFile = File(cacheDir, "epg_cache.tmp")
-                        body.use { respBody ->
-                            respBody.byteStream().use { input ->
+                        respBody.use { body ->
+                            body.byteStream().use { input ->
                                 FileOutputStream(tempFile).use { output ->
                                     val buffer = ByteArray(65536)
                                     var readBytes: Int
