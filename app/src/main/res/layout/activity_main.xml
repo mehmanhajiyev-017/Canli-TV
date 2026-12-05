@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000">
@@ -10,8 +10,8 @@
         android:id="@+id/playerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:focusable="false"
         android:clickable="false"
+        android:focusable="false"
         app:use_controller="false" />
 
     <!-- Sağ aşağı blok: 3x OK Saat/Tarix və altında 7x OK Status/Sürət Paneli -->
@@ -298,7 +298,7 @@
         </GridLayout>
     </LinearLayout>
 
-    <!-- Ayarlar Pəncərəsi (Səliqəli və deformasiyasız) -->
+    <!-- Ayarlar Pəncərəsi -->
     <RelativeLayout
         android:id="@+id/linkDialogPanel"
         android:layout_width="match_parent"
