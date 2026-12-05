@@ -199,13 +199,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         defaultBtnBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#551C222E"))
-            cornerRadius = 14f
-            setStroke(2, Color.parseColor("#40FFFFFF"))
+            setColor(Color.parseColor("#242C3D"))
+            cornerRadius = 12f
+            setStroke(2, Color.parseColor("#55FFFFFF"))
         }
         focusedBtnBg = GradientDrawable().apply {
             setColor(Color.parseColor("#2979FF"))
-            cornerRadius = 14f
+            cornerRadius = 12f
             setStroke(2, Color.parseColor("#FFFFFF"))
         }
 
@@ -215,6 +215,10 @@ class MainActivity : AppCompatActivity() {
         numPadPanel = findViewById(R.id.numPadPanel)
         infoBanner = findViewById(R.id.infoBanner)
         linkDialogPanel = findViewById(R.id.linkDialogPanel)
+
+        // TV GPU-da mətn/düymə deformasiyasının qarşısını almaq üçün software layer
+        linkDialogPanel.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        findViewById<View?>(R.id.settingsContainerBox)?.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
 
         etM3uUrl = findViewById(R.id.etM3uUrl)
         etEpgUrl = findViewById(R.id.etEpgUrl)
@@ -249,7 +253,7 @@ class MainActivity : AppCompatActivity() {
             tvSyncSpeed = TextView(this).apply {
                 text = "Скорость: 0.00 Мбит/с"
                 setTextColor(Color.parseColor("#00E676"))
-                textSize = 12f
+                textSize = 10f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
             syncStatusCard.addView(tvSyncSpeed)
@@ -257,14 +261,14 @@ class MainActivity : AppCompatActivity() {
 
         clockStatusCard.background = GradientDrawable().apply {
             setColor(Color.parseColor("#4D0A0E17"))
-            cornerRadius = 14f
+            cornerRadius = 12f
             setStroke(1, Color.parseColor("#33FFFFFF"))
         }
         clockStatusCard.visibility = View.GONE
 
         syncStatusCard.background = GradientDrawable().apply {
             setColor(Color.parseColor("#4D0A0E17"))
-            cornerRadius = 14f
+            cornerRadius = 12f
             setStroke(1, Color.parseColor("#33FFFFFF"))
         }
         syncStatusCard.visibility = View.GONE
@@ -282,8 +286,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<View?>(R.id.settingsContainerBox)?.background = GradientDrawable().apply {
-            setColor(Color.parseColor("#F7121722"))
-            cornerRadius = 20f
+            setColor(Color.parseColor("#121826"))
+            cornerRadius = 18f
             setStroke(2, Color.parseColor("#40FFFFFF"))
         }
 
@@ -584,6 +588,7 @@ class MainActivity : AppCompatActivity() {
         val inputs = listOf(etM3uUrl, etEpgUrl)
         for (input in inputs) {
             input.backgroundTintList = null
+            input.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             val defaultEditBg = GradientDrawable().apply {
                 setColor(Color.parseColor("#0B0E17"))
                 cornerRadius = 10f
@@ -605,6 +610,7 @@ class MainActivity : AppCompatActivity() {
         val dialogButtons = listOf(btnSaveM3u, btnRefreshM3u, btnSaveEpg, btnRefreshEpg, btnCloseSettings)
         for (btn in dialogButtons) {
             btn.backgroundTintList = null
+            btn.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             btn.background = defaultBtnBg
             btn.setTextColor(Color.parseColor("#ECEFF1"))
             btn.setOnFocusChangeListener { _, hasFocus ->
