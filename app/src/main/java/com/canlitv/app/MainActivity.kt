@@ -67,7 +67,14 @@ data class Channel(
     var logoUrl: String,
     val streamUrl: String,
     val category: String,
-    val tvgId: String = ""
+    val tvgId: String = "",
+    val archiveDays: Int = 0,
+    val catchupSource: String = ""
+)
+
+data class ArchiveDayItem(
+    val dayOffset: Int, // 0 = Эфир (canlı), -1 = 1 gün əvvəl ... -7 = 7 gün əvvəl
+    val label: String
 )
 
 class MainActivity : AppCompatActivity() {
@@ -77,9 +84,13 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var channelPanel: View
     private lateinit var categoryPanel: View
+    private lateinit var archivePanel: View
     private lateinit var numPadPanel: View
     private lateinit var infoBanner: View
     private lateinit var linkDialogPanel: View
+
+    private lateinit var tvArchiveTitle: TextView
+    private lateinit var recyclerViewArchiveDays: RecyclerView
 
     private lateinit var etM3uUrl: EditText
     private lateinit var etEpgUrl: EditText
@@ -111,6 +122,10 @@ class MainActivity : AppCompatActivity() {
     private val allChannels = mutableListOf<Channel>()
     private val displayedChannels = mutableListOf<Channel>()
     private val categories = mutableListOf<String>()
+    private val archiveDayItems = mutableListOf<ArchiveDayItem>()
+    private var archiveTargetChannel: Channel? = null
+    private var activeArchiveDayOffset: Int = 0
+
     private var selectedCategory = "Все"
     private val favoriteUrls = mutableSetOf<String>()
 
@@ -212,11 +227,17 @@ class MainActivity : AppCompatActivity() {
         playerView = findViewById(R.id.playerView)
         channelPanel = findViewById(R.id.channelPanel)
         categoryPanel = findViewById(R.id.categoryPanel)
+        archivePanel = findViewById(R.id.archivePanel)
         numPadPanel = findViewById(R.id.numPadPanel)
         infoBanner = findViewById(R.id.infoBanner)
         linkDialogPanel = findViewById(R.id.linkDialogPanel)
 
-        // TV GPU-da mətn/düymə deformasiyasının qarşısını almaq üçün software layer
+        tvArchiveTitle = findViewById(R.id.tvArchiveTitle)
+        recyclerViewArchiveDays = findViewById(R.id.recyclerViewArchiveDays)
+        recyclerViewArchiveDays.layoutManager = LinearLayoutManager(this)
+        recyclerViewArchiveDays.setHasFixedSize(true)
+        recyclerViewArchiveDays.itemAnimator = null
+
         linkDialogPanel.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         findViewById<View?>(R.id.settingsContainerBox)?.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
 
@@ -376,6 +397,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit().putString("M3U_URL", url).apply()
                 closeAllPanels()
                 currentPlayingIndex = -1
+                activeArchiveDayOffset = 0
                 fetchM3U(url, autoPlay = true)
             } else {
                 Toast.makeText(applicationContext, "Düzgün M3U URL daxil edin", Toast.LENGTH_SHORT).show()
@@ -451,6 +473,7 @@ class MainActivity : AppCompatActivity() {
     private fun closeAllPanels() {
         categoryPanel.visibility = View.GONE
         channelPanel.visibility = View.GONE
+        archivePanel.visibility = View.GONE
         numPadPanel.visibility = View.GONE
         linkDialogPanel.visibility = View.GONE
         infoBanner.visibility = View.GONE
@@ -537,7 +560,8 @@ class MainActivity : AppCompatActivity() {
                         handler.postDelayed({
                             if (!isFinishing && currentPlayingIndex in allChannels.indices) {
                                 val currentChannel = allChannels[currentPlayingIndex]
-                                player?.setMediaItem(MediaItem.fromUri(Uri.parse(currentChannel.streamUrl)))
+                                val urlToPlay = buildStreamUrlForDay(currentChannel, activeArchiveDayOffset)
+                                player?.setMediaItem(MediaItem.fromUri(Uri.parse(urlToPlay)))
                                 player?.prepare()
                                 player?.playWhenReady = true
                             }
@@ -557,7 +581,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun playChannelByIndex(channelIndex: Int) {
+    private fun buildStreamUrlForDay(channel: Channel, dayOffset: Int): String {
+        if (dayOffset >= 0) return channel.streamUrl
+
+        val nowSec = System.currentTimeMillis() / 1000L
+        val offsetSec = (-dayOffset).toLong() * 86400L
+        val targetStartSec = (nowSec - offsetSec).coerceAtLeast(0L)
+        val durationSec = 86400L
+
+        val dateFmt = SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val startFormatted = dateFmt.format(Date(targetStartSec * 1000L))
+        val stopFormatted = dateFmt.format(Date((targetStartSec + durationSec) * 1000L))
+
+        if (channel.catchupSource.isNotEmpty()) {
+            var tpl = channel.catchupSource
+                .replace("\${utc}", targetStartSec.toString())
+                .replace("{utc}", targetStartSec.toString())
+                .replace("\${timestamp}", targetStartSec.toString())
+                .replace("{timestamp}", targetStartSec.toString())
+                .replace("\${start}", startFormatted)
+                .replace("{start}", startFormatted)
+                .replace("\${end}", stopFormatted)
+                .replace("{end}", stopFormatted)
+                .replace("\${stop}", stopFormatted)
+                .replace("{stop}", stopFormatted)
+                .replace("\${duration}", durationSec.toString())
+                .replace("{duration}", durationSec.toString())
+                .replace("\${offset}", (nowSec - targetStartSec).toString())
+                .replace("{offset}", (nowSec - targetStartSec).toString())
+
+            if (!tpl.startsWith("http://", ignoreCase = true) && !tpl.startsWith("https://", ignoreCase = true)) {
+                val base = channel.streamUrl.substringBefore("?")
+                val prefix = if (base.endsWith("/") || tpl.startsWith("/")) "" else "/"
+                tpl = base + prefix + tpl.trimStart('/')
+            }
+            return tpl
+        }
+
+        val sep = if (channel.streamUrl.contains("?")) "&" else "?"
+        return "${channel.streamUrl}${sep}utc=${targetStartSec}&lutc=${nowSec}"
+    }
+
+    private fun playChannelByIndex(channelIndex: Int, dayOffset: Int = 0) {
         if (channelIndex !in allChannels.indices) return
 
         if (currentPlayingIndex != -1 && currentPlayingIndex != channelIndex) {
@@ -565,6 +632,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         currentPlayingIndex = channelIndex
+        activeArchiveDayOffset = dayOffset
         val channel = allChannels[channelIndex]
 
         getSharedPreferences("TV_SETTINGS", Context.MODE_PRIVATE)
@@ -574,14 +642,134 @@ class MainActivity : AppCompatActivity() {
 
         initPlayer()
 
+        val finalStreamUrl = buildStreamUrlForDay(channel, dayOffset)
+
         handler.removeCallbacks(bufferingWatchdog)
         player?.stop()
         player?.clearMediaItems()
-        player?.setMediaItem(MediaItem.fromUri(Uri.parse(channel.streamUrl)))
+        player?.setMediaItem(MediaItem.fromUri(Uri.parse(finalStreamUrl)))
         player?.prepare()
         player?.playWhenReady = true
 
-        showInfoBanner(channel)
+        showInfoBanner(channel, dayOffset)
+    }
+
+    private fun openArchiveForChannel(channel: Channel) {
+        val effectiveDays = channel.archiveDays.coerceIn(0, 7)
+        if (effectiveDays <= 0) {
+            Toast.makeText(applicationContext, "Архив недоступен для этого канала", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        archiveTargetChannel = channel
+        archiveDayItems.clear()
+        archiveDayItems.add(ArchiveDayItem(0, "Эфир (онлайн)"))
+
+        val dayFmt = SimpleDateFormat("dd.MM (EEE)", Locale("ru"))
+        dayFmt.timeZone = detectedTimeZone
+
+        for (d in 1..effectiveDays) {
+            val dateMs = System.currentTimeMillis() - (d.toLong() * 86400L * 1000L)
+            val label = if (d == 1) {
+                "Вчера · ${dayFmt.format(Date(dateMs))}"
+            } else {
+                "-$d дн. · ${dayFmt.format(Date(dateMs))}"
+            }
+            archiveDayItems.add(ArchiveDayItem(-d, label))
+        }
+
+        tvArchiveTitle.text = "${channel.name} · Архив ($effectiveDays дн.)"
+        setupArchiveDaysAdapter()
+        archivePanel.visibility = View.VISIBLE
+        recyclerViewArchiveDays.post {
+            recyclerViewArchiveDays.scrollToPosition(0)
+            recyclerViewArchiveDays.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                ?: recyclerViewArchiveDays.requestFocus()
+        }
+    }
+
+    private fun setupArchiveDaysAdapter() {
+        recyclerViewArchiveDays.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT,
+                        RecyclerView.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        setMargins(0, 5, 0, 6)
+                    }
+                    setPadding(16, 14, 16, 14)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    isFocusable = true
+                    isClickable = true
+                    background = rowDefaultBg
+                }
+                val titleView = TextView(this@MainActivity).apply {
+                    textSize = 15f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                row.addView(titleView)
+                return object : RecyclerView.ViewHolder(row) {}
+            }
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val item = archiveDayItems[position]
+                val row = holder.itemView as LinearLayout
+                val titleView = row.getChildAt(0) as TextView
+
+                val isSelectedDay = (archiveTargetChannel?.streamUrl == allChannels.getOrNull(currentPlayingIndex)?.streamUrl) &&
+                    (activeArchiveDayOffset == item.dayOffset)
+
+                titleView.text = if (isSelectedDay) "▶ ${item.label}" else item.label
+                titleView.setTextColor(
+                    when {
+                        row.hasFocus() -> Color.WHITE
+                        isSelectedDay -> Color.parseColor("#00E676")
+                        else -> Color.parseColor("#ECEFF1")
+                    }
+                )
+                row.background = if (row.hasFocus()) rowFocusedBg else rowDefaultBg
+
+                row.setOnFocusChangeListener { _, hasFocus ->
+                    row.background = if (hasFocus) rowFocusedBg else rowDefaultBg
+                    titleView.setTextColor(
+                        when {
+                            hasFocus -> Color.WHITE
+                            isSelectedDay -> Color.parseColor("#00E676")
+                            else -> Color.parseColor("#ECEFF1")
+                        }
+                    )
+                }
+
+                val selectDayAction = {
+                    val ch = archiveTargetChannel
+                    val idx = if (ch != null) allChannels.indexOf(ch) else -1
+                    if (idx != -1) {
+                        closeAllPanels()
+                        playChannelByIndex(idx, item.dayOffset)
+                    }
+                }
+
+                row.setOnClickListener { selectDayAction() }
+                row.setOnKeyListener { _, keyCode, event ->
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_BACK) {
+                            archivePanel.visibility = View.GONE
+                            focusCurrentChannelCentered()
+                            return@setOnKeyListener true
+                        } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+                            selectDayAction()
+                            return@setOnKeyListener true
+                        }
+                    }
+                    false
+                }
+            }
+
+            override fun getItemCount() = archiveDayItems.size
+        }
     }
 
     private fun initSettingsPanelFocus() {
@@ -822,7 +1010,7 @@ class MainActivity : AppCompatActivity() {
                                 } else 0
 
                                 if (autoPlay || player?.isPlaying != true) {
-                                    playChannelByIndex(resumeIndex)
+                                    playChannelByIndex(resumeIndex, 0)
                                 } else {
                                     currentPlayingIndex = resumeIndex
                                 }
@@ -853,6 +1041,10 @@ class MainActivity : AppCompatActivity() {
         var currentLogo = ""
         var currentGroup = ""
         var currentTvgId = ""
+        var currentArchiveDays = 0
+        var currentCatchupSource = ""
+        var headerDefaultArchiveDays = 0
+        var headerCatchupSource = ""
         var counter = 1
 
         val tempChannels = ArrayList<Channel>(4000)
@@ -864,9 +1056,27 @@ class MainActivity : AppCompatActivity() {
         while (line != null) {
             val trimmed = line.trim()
             if (trimmed.isNotEmpty()) {
-                if (trimmed.startsWith("#EXTINF", ignoreCase = true)) {
+                if (trimmed.startsWith("#EXTM3U", ignoreCase = true)) {
+                    val hdrDays = extractArchiveDays(trimmed)
+                    if (hdrDays > 0) headerDefaultArchiveDays = hdrDays
+                    val hdrCatchup = extractAttribute(trimmed, "catchup-source")
+                    if (hdrCatchup.isNotEmpty()) {
+                        headerCatchupSource = hdrCatchup
+                        if (headerDefaultArchiveDays == 0) headerDefaultArchiveDays = 7
+                    }
+                } else if (trimmed.startsWith("#EXTINF", ignoreCase = true)) {
                     currentLogo = extractAttribute(trimmed, "tvg-logo").ifEmpty { extractAttribute(trimmed, "logo") }
                     currentTvgId = extractAttribute(trimmed, "tvg-id").ifEmpty { extractAttribute(trimmed, "tvg-name") }
+                    currentCatchupSource = extractAttribute(trimmed, "catchup-source").ifEmpty { headerCatchupSource }
+
+                    val rawDays = extractArchiveDays(trimmed)
+                    currentArchiveDays = when {
+                        rawDays > 0 -> rawDays.coerceAtMost(7)
+                        currentCatchupSource.isNotEmpty() -> 7
+                        headerDefaultArchiveDays > 0 -> headerDefaultArchiveDays.coerceAtMost(7)
+                        else -> 0
+                    }
+
                     val grp = extractAttribute(trimmed, "group-title")
                     if (grp.isNotEmpty()) {
                         currentGroup = grp
@@ -895,7 +1105,9 @@ class MainActivity : AppCompatActivity() {
                             logoUrl = currentLogo,
                             streamUrl = trimmed,
                             category = cat,
-                            tvgId = currentTvgId
+                            tvgId = currentTvgId,
+                            archiveDays = currentArchiveDays,
+                            catchupSource = currentCatchupSource
                         )
                     )
                     counter++
@@ -903,6 +1115,8 @@ class MainActivity : AppCompatActivity() {
                     currentLogo = ""
                     currentGroup = ""
                     currentTvgId = ""
+                    currentArchiveDays = 0
+                    currentCatchupSource = ""
                 }
             }
             line = reader.readLine()
@@ -912,6 +1126,20 @@ class MainActivity : AppCompatActivity() {
         allChannels.addAll(tempChannels)
         categories.clear()
         categories.addAll(tempCategories)
+    }
+
+    private fun extractArchiveDays(line: String): Int {
+        val candidates = listOf("catchup-days", "timeshift", "tvg-rec")
+        for (attr in candidates) {
+            val raw = extractAttribute(line, attr).trim()
+            if (raw.isNotEmpty()) {
+                val parsed = raw.toIntOrNull()
+                if (parsed != null && parsed > 0) {
+                    return parsed.coerceAtMost(7)
+                }
+            }
+        }
+        return 0
     }
 
     private fun extractAttribute(line: String, attr: String): String {
@@ -1213,7 +1441,7 @@ class MainActivity : AppCompatActivity() {
                     recyclerViewChannels.adapter?.notifyDataSetChanged()
                 }
                 if (infoBanner.visibility == View.VISIBLE && currentPlayingIndex in allChannels.indices) {
-                    showInfoBanner(allChannels[currentPlayingIndex])
+                    showInfoBanner(allChannels[currentPlayingIndex], activeArchiveDayOffset)
                 }
             }
         } catch (_: Exception) {
@@ -1460,8 +1688,9 @@ class MainActivity : AppCompatActivity() {
                 val tvProg = holder.itemView.findViewById<TextView>(R.id.tvProgramInfo)
                 val tvFavStar = holder.itemView.findViewById<TextView>(R.id.tvFavStar)
 
+                val archBadge = if (ch.archiveDays > 0) " [⏪ ${ch.archiveDays}д]" else ""
                 tvNum.text = ch.number.toString()
-                tvName.text = ch.name
+                tvName.text = "${ch.name}$archBadge"
 
                 val currentProg = getProgramForChannel(ch)
                 if (currentProg.isNotEmpty()) {
@@ -1508,7 +1737,7 @@ class MainActivity : AppCompatActivity() {
                     val allIndex = allChannels.indexOf(ch)
                     if (allIndex != -1) {
                         closeAllPanels()
-                        playChannelByIndex(allIndex)
+                        playChannelByIndex(allIndex, 0)
                     }
                 }
 
@@ -1533,6 +1762,7 @@ class MainActivity : AppCompatActivity() {
                             }
                             return@setOnKeyListener true
                         } else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            archivePanel.visibility = View.GONE
                             channelPanel.visibility = View.GONE
                             categoryPanel.visibility = View.VISIBLE
                             val catIndex = categories.indexOf(selectedCategory).coerceAtLeast(0)
@@ -1543,7 +1773,11 @@ class MainActivity : AppCompatActivity() {
                             }
                             return@setOnKeyListener true
                         } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                            closeAllPanels()
+                            if (ch.archiveDays > 0) {
+                                openArchiveForChannel(ch)
+                            } else {
+                                closeAllPanels()
+                            }
                             return@setOnKeyListener true
                         }
                     }
@@ -1570,13 +1804,14 @@ class MainActivity : AppCompatActivity() {
         val targetChannel = list[nextPos]
         val targetIndexInAll = allChannels.indexOf(targetChannel)
         if (targetIndexInAll != -1) {
-            playChannelByIndex(targetIndexInAll)
+            playChannelByIndex(targetIndexInAll, 0)
         }
     }
 
-    private fun showInfoBanner(channel: Channel) {
+    private fun showInfoBanner(channel: Channel, dayOffset: Int = activeArchiveDayOffset) {
         if (categoryPanel.visibility == View.VISIBLE ||
             channelPanel.visibility == View.VISIBLE ||
+            archivePanel.visibility == View.VISIBLE ||
             numPadPanel.visibility == View.VISIBLE ||
             linkDialogPanel.visibility == View.VISIBLE
         ) {
@@ -1585,7 +1820,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvBannerNumber.text = channel.number.toString()
-        tvBannerName.text = channel.name
+        val archiveTag = when {
+            dayOffset < 0 -> " [АРХИВ ${-dayOffset}д]"
+            channel.archiveDays > 0 -> " [⏪ ${channel.archiveDays}д]"
+            else -> ""
+        }
+        tvBannerName.text = "${channel.name}$archiveTag"
         val isFav = if (favoriteUrls.contains(channel.streamUrl)) " ★" else ""
 
         val prog = getProgramForChannel(channel)
@@ -1643,6 +1883,17 @@ class MainActivity : AppCompatActivity() {
             return super.onKeyDown(keyCode, event)
         }
 
+        if (archivePanel.visibility == View.VISIBLE) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    archivePanel.visibility = View.GONE
+                    focusCurrentChannelCentered()
+                    return true
+                }
+            }
+            return super.onKeyDown(keyCode, event)
+        }
+
         if (numPadPanel.visibility == View.VISIBLE) {
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -1682,7 +1933,7 @@ class MainActivity : AppCompatActivity() {
 
         if (channelPanel.visibility == View.VISIBLE) {
             when (keyCode) {
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                KeyEvent.KEYCODE_BACK -> {
                     closeAllPanels()
                     return true
                 }
@@ -1698,7 +1949,8 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     return super.onKeyDown(keyCode, event)
                 }
             }
@@ -1706,6 +1958,11 @@ class MainActivity : AppCompatActivity() {
 
         when (keyCode) {
             KeyEvent.KEYCODE_BACK -> {
+                if (activeArchiveDayOffset < 0 && currentPlayingIndex in allChannels.indices) {
+                    playChannelByIndex(currentPlayingIndex, 0)
+                    return true
+                }
+
                 if (infoBanner.visibility == View.VISIBLE) {
                     infoBanner.visibility = View.GONE
                     return true
@@ -1724,7 +1981,7 @@ class MainActivity : AppCompatActivity() {
                 handler.postDelayed(r, 2000)
 
                 if (previousPlayingIndex in allChannels.indices && previousPlayingIndex != currentPlayingIndex) {
-                    playChannelByIndex(previousPlayingIndex)
+                    playChannelByIndex(previousPlayingIndex, 0)
                 }
 
                 if (backPressCount >= 2) {
@@ -1748,7 +2005,7 @@ class MainActivity : AppCompatActivity() {
                     when (countAtTrigger) {
                         1 -> {
                             if (allChannels.isNotEmpty() && currentPlayingIndex in allChannels.indices) {
-                                showInfoBanner(allChannels[currentPlayingIndex])
+                                showInfoBanner(allChannels[currentPlayingIndex], activeArchiveDayOffset)
                             }
                         }
                         3 -> {
@@ -1774,11 +2031,20 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                closeAllPanels()
-                numPadPanel.visibility = View.VISIBLE
-                digitInputBuffer.clear()
-                tvNumpadDisplay.text = "---"
-                findViewById<Button>(R.id.btn1)?.post { findViewById<Button>(R.id.btn1)?.requestFocus() }
+                val currentCh = if (currentPlayingIndex in allChannels.indices) allChannels[currentPlayingIndex] else null
+                if (currentCh != null && currentCh.archiveDays > 0) {
+                    closeAllPanels()
+                    channelPanel.visibility = View.VISIBLE
+                    filterChannels(selectedCategory)
+                    focusCurrentChannelCentered()
+                    recyclerViewChannels.post { openArchiveForChannel(currentCh) }
+                } else {
+                    closeAllPanels()
+                    numPadPanel.visibility = View.VISIBLE
+                    digitInputBuffer.clear()
+                    tvNumpadDisplay.text = "---"
+                    findViewById<Button>(R.id.btn1)?.post { findViewById<Button>(R.id.btn1)?.requestFocus() }
+                }
                 return true
             }
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
@@ -1812,7 +2078,7 @@ class MainActivity : AppCompatActivity() {
             val foundIndex = allChannels.indexOfFirst { it.number == targetNumber }
             if (foundIndex != -1) {
                 closeAllPanels()
-                playChannelByIndex(foundIndex)
+                playChannelByIndex(foundIndex, 0)
             } else {
                 Toast.makeText(applicationContext, "Канал не найден", Toast.LENGTH_SHORT).show()
                 tvNumpadDisplay.text = "---"
