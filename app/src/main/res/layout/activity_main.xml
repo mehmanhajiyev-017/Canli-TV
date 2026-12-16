@@ -43,7 +43,7 @@
                 android:id="@+id/tvIpDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="06/12/2026"
+                android:text="17/12/2026"
                 android:textColor="#E0E7FF"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -182,6 +182,37 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerViewChannels"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false" />
+    </LinearLayout>
+
+    <!-- Arxiv günləri paneli (Kanal siyahısında sağ basıldıqda açılır) -->
+    <LinearLayout
+        android:id="@+id/archivePanel"
+        android:layout_width="340dp"
+        android:layout_height="match_parent"
+        android:layout_toEndOf="@id/channelPanel"
+        android:background="#F2101622"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvArchiveTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:paddingStart="4dp"
+            android:text="Архив"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerViewArchiveDays"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false" />
