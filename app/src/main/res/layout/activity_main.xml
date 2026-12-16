@@ -4,7 +4,6 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
-    <!-- Полноэкранный ТВ Плеер -->
     <com.google.android.exoplayer2.ui.PlayerView
         android:id="@+id/playerView"
         android:layout_width="match_parent"
@@ -12,7 +11,6 @@
         android:clickable="false"
         android:focusable="false" />
 
-    <!-- Sağ aşağı blok: 3x OK Saat/Tarix və altında 7x OK Status/Sürət Paneli -->
     <LinearLayout
         android:id="@+id/bottomRightOverlayContainer"
         android:layout_width="wrap_content"
@@ -25,7 +23,6 @@
         android:orientation="vertical"
         android:visibility="visible">
 
-        <!-- 3x OK: IP lokasiyasına uyğun Tarix və Canlı Saat -->
         <LinearLayout
             android:id="@+id/clockStatusCard"
             android:layout_width="wrap_content"
@@ -59,7 +56,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 7x OK: Status və Sürət Paneli -->
         <LinearLayout
             android:id="@+id/syncStatusCard"
             android:layout_width="wrap_content"
@@ -111,7 +107,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Sol panel: Kateqoriyalar -->
     <LinearLayout
         android:id="@+id/categoryPanel"
         android:layout_width="340dp"
@@ -169,7 +164,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Sol panel: Kanal siyahısı -->
     <LinearLayout
         android:id="@+id/channelPanel"
         android:layout_width="420dp"
@@ -187,10 +181,9 @@
             android:clipToPadding="false" />
     </LinearLayout>
 
-    <!-- Arxiv günləri paneli (Kanal siyahısında sağ basıldıqda açılır) -->
     <LinearLayout
         android:id="@+id/archivePanel"
-        android:layout_width="340dp"
+        android:layout_width="320dp"
         android:layout_height="match_parent"
         android:layout_toEndOf="@id/channelPanel"
         android:background="#F2101622"
@@ -206,7 +199,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:paddingStart="4dp"
-            android:text="Архив"
+            android:text="Архив · День"
             android:textColor="#FFFFFF"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -218,7 +211,36 @@
             android:clipToPadding="false" />
     </LinearLayout>
 
-    <!-- Aşağı panel: Kanal info banneri -->
+    <LinearLayout
+        android:id="@+id/archiveTimePanel"
+        android:layout_width="240dp"
+        android:layout_height="match_parent"
+        android:layout_toEndOf="@id/archivePanel"
+        android:background="#F5141C2B"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvArchiveTimeTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:paddingStart="4dp"
+            android:text="Время"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerViewArchiveTimes"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false" />
+    </LinearLayout>
+
     <LinearLayout
         android:id="@+id/infoBanner"
         android:layout_width="match_parent"
@@ -280,7 +302,6 @@
             android:textSize="16sp" />
     </LinearLayout>
 
-    <!-- Sağ panel: Numpad -->
     <LinearLayout
         android:id="@+id/numPadPanel"
         android:layout_width="280dp"
@@ -327,7 +348,6 @@
         </GridLayout>
     </LinearLayout>
 
-    <!-- Ayarlar Pəncərəsi -->
     <RelativeLayout
         android:id="@+id/linkDialogPanel"
         android:layout_width="match_parent"
