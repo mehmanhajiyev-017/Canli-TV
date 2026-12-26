@@ -20,7 +20,7 @@ jobs:
           java-version: '17'
 
       - name: Stabil Gradle 8.2 Qurasdir
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.2'
 
@@ -30,9 +30,19 @@ jobs:
           rm -f ~/.android/debug.keystore
           keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AndroidDebug,O=Android,C=US"
 
-      # Передаем номер сборки GitHub в Gradle
       - name: APK Derle
-        run: gradle assembleDebug -PautoVersionCode=${{ github.run_number }} --no-daemon
+        run: |
+          set -e
+          for i in 1 2 3; do
+            echo "Build cehdi #$i..."
+            if gradle assembleDebug -PautoVersionCode=${{ github.run_number }} --no-daemon --refresh-dependencies=false; then
+              break
+            fi
+            if [ "$i" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((i * 25))
+          done
 
       - name: APK Adini Hazirla
         run: |
