@@ -492,15 +492,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun closeAllPanels() {
+    private fun hideOverlayPanelsOnly() {
         categoryPanel.visibility = View.GONE
         channelPanel.visibility = View.GONE
         archivePanel.visibility = View.GONE
         archiveTimePanel.visibility = View.GONE
-        numPadPanel.visibility = View.GONE
         linkDialogPanel.visibility = View.GONE
         infoBanner.visibility = View.GONE
         bannerRunnable?.let { handler.removeCallbacks(it) }
+    }
+
+    private fun closeAllPanels() {
+        hideOverlayPanelsOnly()
+        numPadPanel.visibility = View.GONE
         digitAutoExecuteRunnable?.let { handler.removeCallbacks(it) }
         digitInputBuffer.clear()
         if (!isFinishing && !isDestroyed) {
@@ -2079,9 +2083,12 @@ class MainActivity : AppCompatActivity() {
 
         if (numPadPanel.visibility == View.VISIBLE) {
             when (keyCode) {
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_LEFT -> {
+                KeyEvent.KEYCODE_BACK -> {
                     closeAllPanels()
                     return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    return super.onKeyDown(keyCode, event)
                 }
                 in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                     appendNumpadDigit(keyCode - KeyEvent.KEYCODE_0)
@@ -2214,15 +2221,15 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                closeAllPanels()
+                hideOverlayPanelsOnly()
                 numPadPanel.visibility = View.VISIBLE
+                digitAutoExecuteRunnable?.let { handler.removeCallbacks(it) }
                 digitInputBuffer.clear()
                 tvNumpadDisplay.text = "---"
-                findViewById<Button>(R.id.btn1)?.post { findViewById<Button>(R.id.btn1)?.requestFocus() }
+                findViewById<Button>(R.id.btnGo)?.post { findViewById<Button>(R.id.btnGo)?.requestFocus() }
                 return true
             }
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
-                closeAllPanels()
                 appendNumpadDigit(keyCode - KeyEvent.KEYCODE_0)
                 return true
             }
@@ -2232,13 +2239,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun appendNumpadDigit(digit: Int) {
         if (digitInputBuffer.length >= 4) return
+        if (numPadPanel.visibility != View.VISIBLE) {
+            hideOverlayPanelsOnly()
+            numPadPanel.visibility = View.VISIBLE
+            findViewById<Button>(R.id.btnGo)?.post { findViewById<Button>(R.id.btnGo)?.requestFocus() }
+        }
         digitInputBuffer.append(digit)
         tvNumpadDisplay.text = digitInputBuffer.toString()
-        if (numPadPanel.visibility != View.VISIBLE) {
-            closeAllPanels()
-            numPadPanel.visibility = View.VISIBLE
-            findViewById<Button>(R.id.btn1)?.post { findViewById<Button>(R.id.btn1)?.requestFocus() }
-        }
         digitAutoExecuteRunnable?.let { handler.removeCallbacks(it) }
         val r = Runnable { executeNumpadSearch() }
         digitAutoExecuteRunnable = r
