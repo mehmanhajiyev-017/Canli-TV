@@ -1,41 +1,9 @@
-name: Canli TV APK Derle
-
-on:
-  push:
-    branches: [ "main", "master" ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Kodu Cek
-        uses: actions/checkout@v4
-
-      - name: Java 17 Qurasdir
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Stabil Gradle 8.2 Qurasdir
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.2'
-
-      - name: Sabit Debug Keystore Yarat
-        run: |
-          mkdir -p ~/.android
-          rm -f ~/.android/debug.keystore
-          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AndroidDebug,O=Android,C=US"
-
       - name: APK Derle
         run: |
           set -e
           for i in 1 2 3; do
             echo "Build cehdi #$i..."
-            if gradle assembleDebug -PautoVersionCode=${{ github.run_number }} --no-daemon --refresh-dependencies=false; then
+            if gradle assembleDebug -PautoVersionCode=${{ github.run_number }} --no-daemon; then
               break
             fi
             if [ "$i" -eq 3 ]; then
@@ -43,14 +11,3 @@ jobs:
             fi
             sleep $((i * 25))
           done
-
-      - name: APK Adini Hazirla
-        run: |
-          mkdir -p final_apk
-          cp app/build/outputs/apk/debug/app-debug.apk final_apk/app-release.apk
-
-      - name: APK Yukle
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release
-          path: final_apk/app-release.apk
